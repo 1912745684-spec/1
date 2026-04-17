@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stack Paper Trimmers · 深度选品分析报告</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f4f6fb; color: #1a202c; line-height: 1.6; }
+
+  /* ── Hero ── */
+  .hero {
+    background: linear-gradient(135deg, #1a3a6e 0%, #1e4fa8 45%, #3a1a6e 100%);
+    padding: 52px 40px 44px;
+    position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 70% 50%, rgba(255,255,255,0.07) 0%, transparent 70%);
+  }
+  .hero-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; gap: 40px; position: relative; }
+
+  .score-ring {
+    flex-shrink: 0; width: 130px; height: 130px; border-radius: 50%;
+    background: conic-gradient(#60a5fa 0deg, #60a5fa calc(63/100*360deg), rgba(255,255,255,0.15) calc(63/100*360deg));
+    display: flex; align-items: center; justify-content: center; position: relative;
+  }
+  .score-ring::before {
+    content: ''; position: absolute; width: 100px; height: 100px;
+    border-radius: 50%; background: #1e3a7a;
+  }
+  .score-inner { position: relative; text-align: center; }
+  .score-num { font-size: 32px; font-weight: 800; color: #93c5fd; line-height: 1; }
+  .score-denom { font-size: 12px; color: #bfdbfe; }
+
+  .hero-text h1 { font-size: 32px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+  .hero-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .meta-tag {
+    padding: 3px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+    background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.9);
+    border: 1px solid rgba(255,255,255,0.25);
+  }
+  .verdict {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 20px; border-radius: 8px;
+    background: rgba(251,191,36,0.2); border: 1px solid rgba(251,191,36,0.5);
+    color: #fde68a; font-size: 15px; font-weight: 600;
+  }
+
+  /* ── Layout ── */
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 24px 60px; }
+
+  /* ── Section ── */
+  .section { margin-top: 36px; }
+  .section-title {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 16px; padding-bottom: 12px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  .section-badge {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; flex-shrink: 0; color: #fff;
+  }
+  .badge-blue   { background: linear-gradient(135deg,#2563eb,#3b82f6); }
+  .badge-green  { background: linear-gradient(135deg,#059669,#10b981); }
+  .badge-purple { background: linear-gradient(135deg,#7c3aed,#8b5cf6); }
+  .badge-orange { background: linear-gradient(135deg,#d97706,#f59e0b); }
+  .badge-red    { background: linear-gradient(135deg,#dc2626,#ef4444); }
+  .badge-teal   { background: linear-gradient(135deg,#0f766e,#14b8a6); }
+  .section-title h2 { font-size: 19px; font-weight: 700; color: #1e293b; }
+  .section-subtitle { font-size: 13px; color: #94a3b8; margin-left: auto; }
+
+  /* ── Card ── */
+  .card {
+    background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 12px; padding: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  }
+
+  /* ── 五维评分 ── */
+  .score-table { width: 100%; border-collapse: collapse; }
+  .score-table th { padding: 10px 14px; text-align: left; font-size: 12px; color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9; background: #f8fafc; }
+  .score-table td { padding: 12px 14px; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+  .score-table tr:last-child td { border-bottom: none; }
+  .dim-name { font-weight: 600; color: #1e293b; }
+  .score-bar-wrap { display: flex; align-items: center; gap: 10px; }
+  .score-bar { height: 8px; border-radius: 4px; background: #e2e8f0; flex: 1; max-width: 120px; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 4px; }
+  .score-val { font-size: 15px; font-weight: 700; min-width: 36px; }
+  .score-max { color: #94a3b8; font-size: 12px; }
+  .basis-text { font-size: 12px; color: #64748b; max-width: 280px; }
+  .total-row td { background: #eff6ff; font-weight: 700; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; }
+  .kpi-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; text-align: center; }
+  .kpi-val { font-size: 20px; font-weight: 700; color: #2563eb; }
+  .kpi-label { font-size: 11px; color: #64748b; margin-top: 4px; }
+
+  /* ── 趋势 ── */
+  .chart-box { height: 300px; }
+  .insight-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-top: 16px; }
+  .insight-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+  .insight-label { font-size: 12px; color: #64748b; margin-bottom: 4px; font-weight: 500; }
+  .insight-text  { font-size: 13px; color: #334155; }
+
+  /* ── 场景 ── */
+  .scene-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .scene-card {
+    background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    transition: box-shadow 0.2s;
+  }
+  .scene-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+  .scene-icon { font-size: 24px; margin-bottom: 8px; }
+  .scene-name { font-size: 14px; font-weight: 600; color: #1e293b; margin-bottom: 6px; }
+  .scene-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .scene-tag { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+  .tag-hot  { background: #fee2e2; color: #dc2626; }
+  .tag-warm { background: #fef3c7; color: #d97706; }
+  .tag-cool { background: #dbeafe; color: #2563eb; }
+  .tag-sat  { background: #f1f5f9; color: #64748b; }
+  .tag-mid  { background: #ede9fe; color: #7c3aed; }
+  .tag-gap  { background: #dcfce7; color: #16a34a; }
+  .scene-detail { font-size: 12px; color: #64748b; }
+  .scene-search { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+
+  .persona-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  .persona-card { background: #fff; border-radius: 10px; padding: 18px; border-left: 4px solid; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .persona-card.p1 { border-color: #3b82f6; }
+  .persona-card.p2 { border-color: #8b5cf6; }
+  .persona-card.p3 { border-color: #10b981; }
+  .persona-name { font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 10px; }
+  .persona-row { display: flex; font-size: 12px; margin-bottom: 5px; }
+  .persona-label { color: #94a3b8; min-width: 64px; flex-shrink: 0; }
+  .persona-value { color: #334155; }
+
+  /* ── VOC ── */
+  .voc-list { display: flex; flex-direction: column; gap: 12px; }
+  .voc-item {
+    background: #fff; border: 1px solid #fecaca;
+    border-radius: 10px; padding: 16px; display: grid;
+    grid-template-columns: 36px 1fr auto; gap: 14px; align-items: start;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .voc-rank { width: 36px; height: 36px; border-radius: 8px; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .voc-body h4 { font-size: 14px; font-weight: 600; color: #1e293b; margin-bottom: 4px; }
+  .voc-body p { font-size: 12px; color: #64748b; margin-bottom: 6px; }
+  .voc-brands { font-size: 11px; color: #94a3b8; }
+  .voc-solution { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #166534; min-width: 200px; max-width: 240px; }
+  .voc-solution strong { display: block; font-size: 11px; color: #15803d; margin-bottom: 3px; }
+  .freq-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; background: #fee2e2; color: #dc2626; margin-left: 8px; }
+
+  /* ── 壁垒 ── */
+  .barrier-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .barrier-card { background: #fff; border-radius: 10px; padding: 18px; border-top: 3px solid; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .barrier-card.high { border-color: #ef4444; }
+  .barrier-card.mid  { border-color: #f59e0b; }
+  .barrier-card.low  { border-color: #10b981; }
+  .barrier-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .barrier-icon { font-size: 20px; }
+  .barrier-name { font-size: 15px; font-weight: 700; color: #1e293b; }
+  .barrier-level { margin-left: auto; padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .level-high { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; }
+  .level-mid  { background: #fef3c7; color: #d97706; border: 1px solid #fcd34d; }
+  .level-low  { background: #dcfce7; color: #16a34a; border: 1px solid #86efac; }
+  .barrier-desc { font-size: 13px; color: #475569; margin-bottom: 10px; }
+  .barrier-solution { font-size: 12px; color: #166534; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+  .barrier-solution strong { color: #15803d; }
+
+  /* ── 风险 ── */
+  .risk-grid { display: flex; flex-direction: column; gap: 10px; }
+  .risk-item { display: grid; grid-template-columns: 90px 170px 1fr; gap: 16px; align-items: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+  .risk-level-badge { padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; text-align: center; }
+  .rl-extreme { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+  .rl-high    { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; }
+  .rl-midhigh { background: #fef3c7; color: #d97706; border: 1px solid #fcd34d; }
+  .rl-mid     { background: #ede9fe; color: #7c3aed; border: 1px solid #c4b5fd; }
+  .rl-low     { background: #dcfce7; color: #16a34a; border: 1px solid #86efac; }
+  .risk-name { font-size: 14px; font-weight: 600; color: #1e293b; }
+  .risk-desc { font-size: 13px; color: #64748b; }
+
+  /* ── 决策建议 ── */
+  .decision-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+  .decision-card { background: #fff; border-radius: 10px; padding: 18px; border-left: 3px solid #3b82f6; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .decision-num { font-size: 24px; font-weight: 800; color: #dbeafe; margin-bottom: 8px; }
+  .decision-title { font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
+  .decision-body { font-size: 13px; color: #64748b; }
+
+  .footer { text-align: center; padding: 30px 0 20px; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0; margin-top: 50px; }
+</style>
+</head>
+<body>
+
+<!-- ── HERO ── -->
+<div class="hero">
+  <div class="hero-inner">
+    <div class="score-ring">
+      <div class="score-inner">
+        <div class="score-num">63</div>
+        <div class="score-denom">/ 100</div>
+      </div>
+    </div>
+    <div class="hero-text">
+      <h1>Stack Paper Trimmers</h1>
+      <div class="hero-meta">
+        <span class="meta-tag">站点：Amazon US</span>
+        <span class="meta-tag">分析日期：2026-04-17</span>
+        <span class="meta-tag">NodeID：490589011</span>
+        <span class="meta-tag">实际类目：Stack &amp; Guillotine Trimmers</span>
+        <span class="meta-tag">数据来源：Sorftime MCP</span>
+        <span class="meta-tag">低评论定义：评论数 &lt; 100</span>
+      </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+        <div class="verdict">⚠️ 谨慎进入</div>
+        <div style="font-size:13px; color:rgba(255,255,255,0.75); max-width:500px;">
+          市场规模中等（月销额 $1.76M），但 Firbon 单品垄断极为突出（CR3=64.75%），自算低评论占比仅 10.68%，增长潜力受限。可切入的差异化机会存在，但需精准定位避开头部主战场。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ── 一、五维综合评分 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-blue">一</div>
+    <h2>五维综合评分</h2>
+    <span class="section-subtitle">评级：一般（50-69）</span>
+  </div>
+  <div class="card">
+    <table class="score-table">
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th>得分</th>
+          <th>满分</th>
+          <th>评分依据</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="dim-name">📊 市场规模</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-bar"><div class="score-bar-fill" style="width:70%; background:linear-gradient(90deg,#2563eb,#60a5fa);"></div></div>
+              <span class="score-val" style="color:#2563eb;">14</span>
+            </div>
+          </td>
+          <td class="score-max">20</td>
+          <td class="basis-text">Top100 月销额 $1,760,409，介于 $1M–$5M 区间，市场规模中等</td>
+        </tr>
+        <tr>
+          <td class="dim-name">🚀 增长潜力</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-bar"><div class="score-bar-fill" style="width:56%; background:linear-gradient(90deg,#7c3aed,#8b5cf6);"></div></div>
+              <span class="score-val" style="color:#7c3aed;">14</span>
+            </div>
+          </td>
+          <td class="score-max">25</td>
+          <td class="basis-text">自算 Top100 中评论数&lt;100 产品月销占比 10.68%（8,028/75,166），低于 20% 阈值</td>
+        </tr>
+        <tr>
+          <td class="dim-name">⚔️ 竞争烈度</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-bar"><div class="score-bar-fill" style="width:40%; background:linear-gradient(90deg,#dc2626,#ef4444);"></div></div>
+              <span class="score-val" style="color:#dc2626;">8</span>
+            </div>
+          </td>
+          <td class="score-max">20</td>
+          <td class="basis-text">CR3 品牌集中度 64.75%（Firbon 52.7% + ecraft 6.0% + Swingline 6.0%），竞争极度集中</td>
+        </tr>
+        <tr>
+          <td class="dim-name">🔒 进入壁垒</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-bar"><div class="score-bar-fill" style="width:60%; background:linear-gradient(90deg,#d97706,#f59e0b);"></div></div>
+              <span class="score-val" style="color:#d97706;">12</span>
+            </div>
+          </td>
+          <td class="score-max">20</td>
+          <td class="basis-text">Amazon 自营占比 13.61%（&lt;20% 为有利），但新品销量占比仅 4.65%，市场成熟度高</td>
+        </tr>
+        <tr>
+          <td class="dim-name">💵 利润空间</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-bar"><div class="score-bar-fill" style="width:100%; background:linear-gradient(90deg,#059669,#10b981);"></div></div>
+              <span class="score-val" style="color:#059669;">15</span>
+            </div>
+          </td>
+          <td class="score-max">15</td>
+          <td class="basis-text">均价（前80%）$49.74，远超 $12 阈值；注意中位价仅 $18.99，价格分布两极化</td>
+        </tr>
+        <tr class="total-row">
+          <td class="dim-name">📋 总分</td>
+          <td colspan="2" style="font-size:18px; color:#2563eb;">63 / 100</td>
+          <td class="basis-text" style="font-weight:600; color:#334155;">评级：一般（50-69）· 建议：谨慎进入</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="kpi-grid">
+      <div class="kpi-item">
+        <div class="kpi-val">75,166</div>
+        <div class="kpi-label">Top100 月销量（件）</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">$1.76M</div>
+        <div class="kpi-label">Top100 月销额</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">$49.74 / $18.99</div>
+        <div class="kpi-label">均价（前80%）/ 中位价</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">64.75%</div>
+        <div class="kpi-label">CR3 品牌集中度</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">52.7%</div>
+        <div class="kpi-label">Firbon 单品牌占比</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">13.61%</div>
+        <div class="kpi-label">Amazon 自营占比</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">10.68%</div>
+        <div class="kpi-label">低评论产品月销占比（&lt;100）</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-val">4.65%</div>
+        <div class="kpi-label">新品月销占比（近6个月上架）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── 二、市场趋势 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-green">二</div>
+    <h2>市场趋势（24个月）</h2>
+    <span class="section-subtitle">数据来源：Sorftime category_trend · trendIndex=SalesCount</span>
+  </div>
+  <div class="card">
+    <div id="trendChart" class="chart-box"></div>
+    <div class="insight-grid">
+      <div class="insight-item">
+        <div class="insight-label">整体趋势</div>
+        <div class="insight-text">强劲增长。2024-04 月销量 34,032 → 2026-03 峰值 87,595，24个月累计增长约 <strong>+157%</strong>。YoY 2024→2025 平均增幅约 +63%，品类正处于高速扩张期。</div>
+      </div>
+      <div class="insight-item">
+        <div class="insight-label">季节性规律</div>
+        <div class="insight-text"><strong>7月</strong>为全年销量峰值（2025-07 达 89,418），暑期手工/开学备课需求叠加。<strong>3月</strong>出现春季小高峰（2026-03 达 87,595），对应春季手工项目需求。12月-1月略有回落。</div>
+      </div>
+      <div class="insight-item">
+        <div class="insight-label">备货建议</div>
+        <div class="insight-text">7月峰值前 60-90 天（即 4-5 月）应完成入仓；3月小高峰前 60 天（即 1 月）备货。避免在 8-9 月旺季后大量补货，此阶段销量回落明显。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── 三、用户使用场景 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-purple">三</div>
+    <h2>用户使用场景分析</h2>
+    <span class="section-subtitle">基于 Sorftime Top100 产品标题关键词实际提取（category_report 真实数据）</span>
+  </div>
+  <div class="card">
+    <div class="scene-grid">
+
+      <div class="scene-card">
+        <div class="scene-icon">🏢</div>
+        <div class="scene-name">办公室 / 印刷店文件裁切</div>
+        <div class="scene-tags">
+          <span class="scene-tag tag-hot">需求热度：高</span>
+          <span class="scene-tag tag-sat">供给：饱和</span>
+          <span class="scene-tag" style="background:#f1f5f9;color:#64748b;">~40%流量</span>
+        </div>
+        <div class="scene-detail">Top100 标题中 "Office"、"Offices"、"Printing Shops"、"Print Shop" 出现频率最高，涵盖家庭办公、商业印刷店、学校行政等场景。Swingline、Amazon Basics、Westcott、Dahle 等品牌集中于此细分。</div>
+        <div class="scene-search">典型搜索词：paper cutter for office · guillotine paper trimmer · heavy duty paper cutter</div>
+      </div>
+
+      <div class="scene-card">
+        <div class="scene-icon">✂️</div>
+        <div class="scene-name">手工艺制作 / 剪贴簿 / 贺卡</div>
+        <div class="scene-tags">
+          <span class="scene-tag tag-hot">需求热度：高</span>
+          <span class="scene-tag tag-mid">供给：适中</span>
+          <span class="scene-tag" style="background:#f1f5f9;color:#64748b;">~30%流量</span>
+        </div>
+        <div class="scene-detail">超过 70% 的 Top100 产品标题包含 "Craft"、"Scrapbooking"、"Crafting"、"DIY"，是此品类最核心的使用场景。Firbon 系列及 ecraft 多功能裁纸机主导此场景。对精度、轻便性要求高。</div>
+        <div class="scene-search">典型搜索词：paper cutter for scrapbooking · craft paper trimmer · card making paper cutter</div>
+      </div>
+
+      <div class="scene-card">
+        <div class="scene-icon">📷</div>
+        <div class="scene-name">照片裁切 / 相册整理</div>
+        <div class="scene-tags">
+          <span class="scene-tag tag-warm">需求热度：中</span>
+          <span class="scene-tag tag-sat">供给：饱和</span>
+          <span class="scene-tag" style="background:#f1f5f9;color:#64748b;">~15%流量</span>
+        </div>
+        <div class="scene-detail">约 40% 产品标题提及 "Photos"、"Photo"、"Photo Cutter"，用于家庭相册裁切、婚礼/节日照片整理。买家对切割精度极敏感，差评中照片损毁是高频投诉点。</div>
+        <div class="scene-search">典型搜索词：paper cutter for photos · photo trimmer · picture cutter board</div>
+      </div>
+
+      <div class="scene-card">
+        <div class="scene-icon">🏫</div>
+        <div class="scene-name">课堂 / 学校教师备课</div>
+        <div class="scene-tags">
+          <span class="scene-tag tag-warm">需求热度：中</span>
+          <span class="scene-tag tag-mid">供给：适中</span>
+          <span class="scene-tag" style="background:#f1f5f9;color:#64748b;">~10%流量</span>
+        </div>
+        <div class="scene-detail">约 50% 的 Top100 标题包含 "Classroom"、"School"、"Art Projects"。教师日常制作教具、名片卡、班级装饰材料。购买力适中（$20-45），对安全护板要求高。Swingline ClassicCut 是此场景传统品牌。</div>
+        <div class="scene-search">典型搜索词：paper cutter for classroom · teacher paper trimmer · school guillotine cutter</div>
+      </div>
+
+      <div class="scene-card">
+        <div class="scene-icon">🏭</div>
+        <div class="scene-name">工业 / 商业重型批量裁切</div>
+        <div class="scene-tags">
+          <span class="scene-tag tag-cool">需求热度：中低</span>
+          <span class="scene-tag tag-gap">供给：空白</span>
+          <span class="scene-tag" style="background:#f1f5f9;color:#64748b;">~5%流量</span>
+        </div>
+        <div class="scene-detail">约 20% 的 Top100 标题提及 "400 Sheet Capacity"、"Industrial"、"Commercial Trimmer"、"HSS Blade"，面向打印店、广告公司。均价 $160-240，销量较低但客单价高（月销额占比与数量不匹配）。HFS、TEXALAN、VEVOR 等参与竞争。</div>
+        <div class="scene-search">典型搜索词：industrial paper cutter 400 sheet · commercial guillotine trimmer · heavy duty stack cutter</div>
+      </div>
+
+    </div>
+
+    <!-- Persona -->
+    <div class="persona-grid">
+      <div class="persona-card p1">
+        <div class="persona-name">🎨 Persona 1：手工艺爱好者 Sarah</div>
+        <div class="persona-row"><span class="persona-label">身份场景</span><span class="persona-value">30-45岁女性，居家手工爱好者，制作剪贴簿、贺卡、标签</span></div>
+        <div class="persona-row"><span class="persona-label">核心需求</span><span class="persona-value">精准直切，刀片锋利耐用，轻便易存放</span></div>
+        <div class="persona-row"><span class="persona-label">预算范围</span><span class="persona-value">$10–$30</span></div>
+        <div class="persona-row"><span class="persona-label">主要痛点</span><span class="persona-value">切割偏斜毁材料；刀片快速变钝；对齐线看不清</span></div>
+        <div class="persona-row"><span class="persona-label">典型搜索词</span><span class="persona-value">paper cutter scrapbooking · paper trimmer craft</span></div>
+      </div>
+      <div class="persona-card p2">
+        <div class="persona-name">📚 Persona 2：小学教师 Ms. Chen</div>
+        <div class="persona-row"><span class="persona-label">身份场景</span><span class="persona-value">25-50岁教师/教职员工，每学年大量裁切教具、装饰材料</span></div>
+        <div class="persona-row"><span class="persona-label">核心需求</span><span class="persona-value">安全护板、一次多张、耐用不易坏</span></div>
+        <div class="persona-row"><span class="persona-label">预算范围</span><span class="persona-value">$25–$55</span></div>
+        <div class="persona-row"><span class="persona-label">主要痛点</span><span class="persona-value">把手易断裂；标称容量虚标；回到年初重新购置</span></div>
+        <div class="persona-row"><span class="persona-label">典型搜索词</span><span class="persona-value">paper cutter for classroom · guillotine trimmer school</span></div>
+      </div>
+      <div class="persona-card p3">
+        <div class="persona-name">🖨️ Persona 3：小型打印创业者 Marcus</div>
+        <div class="persona-row"><span class="persona-label">身份场景</span><span class="persona-value">自营印刷/设计小店，每天裁切名片、传单、宣传品</span></div>
+        <div class="persona-row"><span class="persona-label">核心需求</span><span class="persona-value">高容量（15+张）、精度可靠、刀片可更换</span></div>
+        <div class="persona-row"><span class="persona-label">预算范围</span><span class="persona-value">$40–$90</span></div>
+        <div class="persona-row"><span class="persona-label">主要痛点</span><span class="persona-value">消费级产品撑不住商用频率；刀片变钝无法更换</span></div>
+        <div class="persona-row"><span class="persona-label">典型搜索词</span><span class="persona-value">paper cutter for business use · heavy duty guillotine trimmer office</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── 四、VOC 差评分析 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-red">四</div>
+    <h2>VOC 分析 — 竞品差评维度归类</h2>
+    <span class="section-subtitle">基于 7 个竞品实际 product_reviews API 返回差评（reviewType=Negative）</span>
+  </div>
+  <div class="card">
+    <p style="font-size:13px; color:#64748b; margin-bottom:16px;">
+      竞品样本：Firbon B0BD4R7DY4（~100条）· Swingline B016LDV41S（~30条）· Amazon Basics B07LFH2MGH（~35条）· ecraft B0CB5P4HNT（~30条）· MAKEASY B0C2HDCTWN（~45条）· ISDIR B0CMZL19SC（~28条）· ecraft 多功能 B09C81KP24（~24条）
+    </p>
+    <div class="voc-list">
+
+      <div class="voc-item">
+        <div class="voc-rank">1</div>
+        <div class="voc-body">
+          <h4>切割偏斜 / 精度严重不足 <span class="freq-badge">~50%</span></h4>
+          <p>跨全部 7 个品牌最普遍的投诉。切割结果不直：Firbon 用户反映"偏斜约 1/8 英寸"，整体底板制造精度不达标；Swingline 用户发现"导向线本身就不直"；ecraft 和 ISDIR 的刀架杆出厂即弯曲；Amazon Basics 刀片因弓形变形导致弧形切割；ecraft 多功能款"刀片摆动"造成波浪切口。买家普遍反馈：用手比用机器更准。</p>
+          <div class="voc-brands">涉及品牌：Firbon · Swingline · Amazon Basics · ecraft · MAKEASY · ISDIR · ecraft多功能</div>
+        </div>
+        <div class="voc-solution">
+          <strong>产品改进方向</strong>
+          ① 刀轨导槽采用铝合金一体加工，公差控制在 ±0.3mm 以内；<br>
+          ② 产品出厂前 100% 切割精度校验（以直切 8 张纸为通过标准）；<br>
+          ③ 增加激光刻印对齐指示线（白色/黄色，对比度高）替代深色压印刻度
+        </div>
+      </div>
+
+      <div class="voc-item">
+        <div class="voc-rank">2</div>
+        <div class="voc-body">
+          <h4>刀片快速变钝 / 刃口寿命极短 <span class="freq-badge">~28%</span></h4>
+          <p>Firbon 用户反映"20-250次切割后刀片变钝"，出厂刀片即偏钝；Amazon Basics 和 Swingline "刀片无法更换/无替换件销售"；MAKEASY 用户"开箱即钝，无法切断标准打印纸"。刀片材质普遍为低成本碳钢，无钛/HSS 升级选项，且滑刀款因结构限制无法更换刀片。</p>
+          <div class="voc-brands">涉及品牌：Firbon · Amazon Basics · Swingline · MAKEASY · ISDIR</div>
+        </div>
+        <div class="voc-solution">
+          <strong>产品改进方向</strong>
+          ① 使用 SK5 钢或 Titanium 涂层刀片，保障 2,000+ 次切割锋利度；<br>
+          ② 刀片设计为可更换卡槽式，单独销售替换刀片（建立复购渠道）；<br>
+          ③ 产品页面明示刀片材质与使用寿命数据，提升买家信任
+        </div>
+      </div>
+
+      <div class="voc-item">
+        <div class="voc-rank">3</div>
+        <div class="voc-body">
+          <h4>切割容量严重虚标 <span class="freq-badge">~22%</span></h4>
+          <p>几乎所有品牌均宣称 8-15 张容量，实际仅能稳定裁切 1-3 张。Firbon "宣称10张，实际几乎切不了1张"；ecraft "宣称15张，实际最多稳定5张"；MAKEASY "宣称8张是谎言，实际1-3张"；Amazon Basics 15 张第一次尝试即撕纸。买家期望被强烈错配，导致退货率极高。</p>
+          <div class="voc-brands">涉及品牌：Firbon · ecraft · MAKEASY · Amazon Basics · Swingline</div>
+        </div>
+        <div class="voc-solution">
+          <strong>产品改进方向</strong>
+          ① 宣传页面如实标注"标准 75gsm 打印纸实测 X 张"，拒绝虚标；<br>
+          ② 配合更厚底板（铁/铝基座）提升裁切力，将实际容量提升至标称值的 70% 以上；<br>
+          ③ 提供演示视频，展示裁切多张纸的实际操作，降低期望差距
+        </div>
+      </div>
+
+      <div class="voc-item">
+        <div class="voc-rank">4</div>
+        <div class="voc-body">
+          <h4>结构脆弱 / 把手易断裂 <span class="freq-badge">~18%</span></h4>
+          <p>Firbon 把手"几次使用后折断"，导轨扣无法卡紧；Swingline "开箱即断把手"，底部翘曲无法平放，把手塑料片折断；Amazon Basics "15次切割把手断裂"；MAKEASY "使用一周即碎"；ISDIR 把手螺丝孔滑丝。所有品牌均采用轻量化塑料一体成型把手，无法承受正常使用力度。</p>
+          <div class="voc-brands">涉及品牌：Firbon · Swingline · Amazon Basics · MAKEASY · ISDIR</div>
+        </div>
+        <div class="voc-solution">
+          <strong>产品改进方向</strong>
+          ① 把手与刀臂连接点改为金属嵌件（模内注塑金属螺母），避免塑料直接承力；<br>
+          ② 把手握持面增加橡胶防滑层，减少用力过猛导致的滑动断裂；<br>
+          ③ 产品落地测试：从1米高自然跌落，把手和导轨不断裂为合格标准
+        </div>
+      </div>
+
+      <div class="voc-item">
+        <div class="voc-rank">5</div>
+        <div class="voc-body">
+          <h4>对齐辅助不清晰 / 定位困难 <span class="freq-badge">~15%</span></h4>
+          <p>Firbon 黑色底板上压印深色刻度"几乎不可见"；Amazon Basics 安全护板遮挡切割视线；MAKEASY 导轨固定塑料弹片凸出干扰纸张定位；ecraft 多功能款缺乏中心线基准；Firbon 延伸导向杆刻度为公制，在美国市场无英寸标注。用户反馈"比剪刀还难对齐"。</p>
+          <div class="voc-brands">涉及品牌：Firbon · Amazon Basics · MAKEASY · ecraft多功能</div>
+        </div>
+        <div class="voc-solution">
+          <strong>产品改进方向</strong>
+          ① 底板采用白底激光印刻英寸+厘米双刻度，同时标注 A4/Letter/A5 常用规格线；<br>
+          ② 刀轨滑块增加红色指示针，指向底板对应切割位置；<br>
+          ③ 安全护板改为可折叠透明设计，不使用时可完全翻开，消除视线遮挡
+        </div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:16px; background:#fef9c3; border:1px solid #fde047; border-radius:8px; padding:14px; font-size:13px; color:#713f12;">
+      <strong>差评分析洞察：</strong>此品类存在全行业系统性质量问题——切割精度差和刀片寿命短是根本性缺陷，且均由供应链上游材料/制造精度决定，并非表面可修复的设计问题。当前市场 Top3 品牌均未从根源解决，形成了显著的产品机会窗口：任何能将切割精度和刀片寿命提升至 80 分水准的产品，在 $20-35 价格带均可快速建立差异化口碑。
+    </div>
+  </div>
+</div>
+
+<!-- ── 五、进入壁垒 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-orange">五</div>
+    <h2>进入壁垒评估</h2>
+    <span class="section-subtitle">基于 Top100 竞品数据综合评估</span>
+  </div>
+  <div class="barrier-grid">
+
+    <div class="barrier-card high">
+      <div class="barrier-header">
+        <div class="barrier-icon">📝</div>
+        <div class="barrier-name">Review 壁垒</div>
+        <div class="barrier-level level-high">高</div>
+      </div>
+      <div class="barrier-desc">
+        Top3 产品分别拥有 30,744 / 19,704 / 10,452 条评论。$20+ 中端价位竞争者普遍也在 1,000-3,000 条区间。新品进入缺乏评论时，极难获得自然搜索流量。预计需 3-6 个月积累 200-500 条评论才具备基础竞争力。
+      </div>
+      <div class="barrier-solution">
+        <strong>缓解方案：</strong>① Vine 计划申请前 30 条评论；② 产品包装内附二维码引导买家反馈（合规范围内）；③ 定向低价切入细分场景（如教师、照片裁切），精准用户基础带来更高评论率
+      </div>
+    </div>
+
+    <div class="barrier-card high">
+      <div class="barrier-header">
+        <div class="barrier-icon">💰</div>
+        <div class="barrier-name">资金壁垒</div>
+        <div class="barrier-level level-high">中高</div>
+      </div>
+      <div class="barrier-desc">
+        中端产品（$22-35 定价）：工厂成本约 $5-9，首批 300 件约 $1,800-2,700；FBA 头程及费用约 $2,000；前 3 个月 PPC 约 $8,000-12,000；合计约 <strong>$12,000-17,000</strong> 启动资金。若切入 $45+ 重型产品，成本上升至 $25,000+。
+      </div>
+      <div class="barrier-solution">
+        <strong>缓解方案：</strong>① 首推一款 SKU 验证市场（避免多 SKU 分散资金）；② 选择 $20-30 价格带，COGS 低、PPC 竞价相对合理；③ 预留 1.5 倍 PPC 预算应对 7 月旺季
+      </div>
+    </div>
+
+    <div class="barrier-card mid">
+      <div class="barrier-header">
+        <div class="barrier-icon">🔧</div>
+        <div class="barrier-name">技术壁垒</div>
+        <div class="barrier-level level-mid">中</div>
+      </div>
+      <div class="barrier-desc">
+        消费级滑刀款（$8-15）：制造简单，技术壁垒低，已过度竞争。中端裁纸机（$20-35）：需精度保证，涉及导轨、底板加工精度，有一定 ODM 要求。重型工业款（$100+）：HSS 刀片、钢铁底座、自动夹纸机构，技术复杂度高，且需要更严格的出厂检测。
+      </div>
+      <div class="barrier-solution">
+        <strong>缓解方案：</strong>① 找具有裁纸机出口经验的广东/浙江工厂，要求切割精度 SOP；② 中端款重点强化导轨精度和刀片质量管控，这是最核心差异化点
+      </div>
+    </div>
+
+    <div class="barrier-card high">
+      <div class="barrier-header">
+        <div class="barrier-icon">🏷️</div>
+        <div class="barrier-name">品牌认知壁垒</div>
+        <div class="barrier-level level-high">高（局部低）</div>
+      </div>
+      <div class="barrier-desc">
+        Firbon 已建立极强的低端市场主导地位（月销量 39,637，52.7% 份额）。Swingline 是百年美国文具品牌，课堂/办公场景具有强认知。Amazon Basics 凭借价格信任优势占据中端。然而，<strong>$22-35 的高品质细分</strong>（精准裁切+刀片可换）目前缺乏清晰的品牌占位者。
+      </div>
+      <div class="barrier-solution">
+        <strong>缓解方案：</strong>① 避开 Firbon 主战场（$9-12，低精度大众款）；② 以"精准切割"为核心卖点，主打手工艺 / 照片裁切的精度需求，建立细分品牌认知；③ A+内容着重展示精度测试对比（用激光刻线演示切割结果）
+      </div>
+    </div>
+
+  </div>
+
+  <div style="margin-top:16px; background:#f0f9ff; border:1px solid #7dd3fc; border-radius:8px; padding:14px; font-size:13px; color:#075985;">
+    <strong>综合判断：</strong>整体壁垒中高水平，但 Review 壁垒是最关键门槛。最优切入路径是聚焦 $22-35 中端价格带，以解决"切割不直"和"刀片快速变钝"两个核心痛点为产品核心差异化，避免与 Firbon 低价量战，主攻手工艺/照片裁切的精度敏感型用户群体。
+  </div>
+</div>
+
+<!-- ── 六、风险评估矩阵 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-teal">六</div>
+    <h2>风险评估矩阵</h2>
+    <span class="section-subtitle">综合全部数据分析（专利风险为 LLM 推理，非实际专利检索结果）</span>
+  </div>
+  <div class="card">
+    <div class="risk-grid">
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-extreme">🔴 极高</div>
+        <div class="risk-name">头部单品垄断风险</div>
+        <div class="risk-desc">Firbon B0BD4R7DY4 一个 ASIN 占据 Top100 月销量的 30.3%（22,768 件），CR3 = 64.75%。市场高度集中，新品很难在主流搜索词上抢占流量，CPC 竞价成本极高。直接正面竞争几乎无胜算。</div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-high">🟠 高</div>
+        <div class="risk-name">Review 积累壁垒</div>
+        <div class="risk-desc">Top10 竞品平均评论数约 5,000+，新品获取自然流量极难。前 3-6 个月依赖 PPC 亏损引流，回正周期长。若 Vine 计划评论质量不佳（与本品类高退货率相关），早期口碑受损难以恢复。</div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-high">🟠 高</div>
+        <div class="risk-name">供应链精度控制风险</div>
+        <div class="risk-desc">本品类核心痛点（切割偏斜）正是供应链精度不足导致，大量现有工厂的品控无法系统性解决此问题。若选择错误工厂，产品上市后同样遭遇切割偏斜差评，与现有竞品无差异化，导致沉没成本。</div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-midhigh">🟡 中高</div>
+        <div class="risk-name">专利侵权风险</div>
+        <div class="risk-desc">
+          <em>（基于 LLM 推理，非实际专利检索结果）</em><br>
+          Fiskars（芬兰）持有多项滑刀式裁纸机导轨机构专利，包括滑块卡扣、自回位弹簧机构；Swingline/ACCO 品牌在美国有铡刀式安全护板机构专利；Dahle（德国）可能有精密刀片轨道相关专利。中国卖家需注意：裁纸机安全护板锁定机构、滑刀自动复位装置、磁吸纸张定位装置等领域均可能有专利保护。建议在中端产品开发前委托专利律师进行 Freedom-to-Operate（FTO）检索，规避高风险机构设计。
+        </div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-midhigh">🟡 中高</div>
+        <div class="risk-name">质量标称虚假广告风险</div>
+        <div class="risk-desc">品类内"容量虚标"问题已成行业惯例（宣称8-15张，实际1-3张），但正是此问题导致退货率居高。Amazon 可能针对退货率过高的 ASIN 执行下架，且 FTC 有权对虚假宣传广告采取行动。若跟随行业惯例虚标容量，将面临合规风险和高退货损耗。</div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-mid">🟣 中</div>
+        <div class="risk-name">季节性需求波动</div>
+        <div class="risk-desc">7 月峰值（89,418 件）是谷值的 2.6 倍，库存管理难度较高。旺季断货将错失最大机会窗口；非旺季积压库存产生 FBA 长期存储费用。首年缺乏历史销量数据，备货决策风险较大。</div>
+      </div>
+
+      <div class="risk-item">
+        <div class="risk-level-badge rl-low">🟢 低</div>
+        <div class="risk-name">基础需求稳定（正面因素）</div>
+        <div class="risk-desc">办公、课堂、手工艺属于长期刚需场景，不受单一趋势影响。品类 YoY 增长约 63%，属于扩张期而非衰退期。Amazon 自营占比仅 13.61%，未形成压制性垄断，第三方卖家生存空间相对充足。</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ── 综合决策建议 ── -->
+<div class="section">
+  <div class="section-title">
+    <div class="section-badge badge-blue">★</div>
+    <h2>综合决策建议</h2>
+    <span class="section-subtitle">63/100 · 一般 · 谨慎进入</span>
+  </div>
+  <div class="decision-grid">
+
+    <div class="decision-card">
+      <div class="decision-num">01</div>
+      <div class="decision-title">聚焦 $22-35 中端精度赛道，拒绝低价内卷</div>
+      <div class="decision-body">Firbon 主导的 $9-12 低端市场已形成品牌护城河（30,744 条评论），正面竞争极难。差评数据清晰表明 $20-35 段的消费者（教师、手工爱好者、照片裁切）正在忍受"切不直"的核心痛点，且无满意方案。以精准切割导轨 + 可换刀片作为核心卖点切入此价格段，竞争密度相对更低。</div>
+    </div>
+
+    <div class="decision-card">
+      <div class="decision-num">02</div>
+      <div class="decision-title">产品研发聚焦两个核心突破：精度 + 刀片</div>
+      <div class="decision-body">7 个品牌的 292 条差评中，~50% 指向切割偏斜，~28% 指向刀片变钝——这不是营销问题，是工程问题。需要：① 铝合金一体加工导槽（精度 ±0.3mm）；② SK5/Ti 涂层刀片（2,000+ 次寿命）+ 可更换卡槽设计；③ 白底激光刻印英寸+厘米双刻度。找到具备精度 SOP 的广东文具工厂，每批次出厂切割精度抽检。</div>
+    </div>
+
+    <div class="decision-card">
+      <div class="decision-num">03</div>
+      <div class="decision-title">容量标注务必如实，杜绝 8-15 张虚标惯例</div>
+      <div class="decision-body">竞品差评第三大维度是容量虚标（~22%），且容量虚标直接导致退货。若产品实际稳定裁切 5 张，则明确标注"稳定裁切 5 张/最大 8 张（75gsm 标准纸）"。如实宣传反而是差异化优势：在所有竞品都虚标的环境中，诚实标注的品牌获得更高评论满意度，退货率更低，长期 BSR 更稳定。</div>
+    </div>
+
+    <div class="decision-card">
+      <div class="decision-num">04</div>
+      <div class="decision-title">7 月峰值前 90 天（4 月底前）完成入仓</div>
+      <div class="decision-body">24 个月趋势数据显示 7 月是全年最高峰（89,418 件，约为年均的 1.4 倍）。新品需在 6 月底前完成基础评论积累（至少 50 条），才能在 7 月旺季承接 PPC 流量。因此：① 今年 4 月底前完成头程；② 5-6 月 Vine + 低 PPC 建立基础口碑；③ 7 月加大 PPC 预算冲量。错过 7 月窗口需等待次年。</div>
+    </div>
+
+    <div class="decision-card">
+      <div class="decision-num">05</div>
+      <div class="decision-title">专利检索是开发前的必要步骤，非可选项</div>
+      <div class="decision-body">Fiskars、Swingline/ACCO、Dahle 等西方品牌在美国持有多项裁纸机核心机构专利（LLM 推理，建议验证）。重点排查：安全护板联动机构、滑刀自动复位装置、磁吸纸张定位专利。开发前委托专利代理机构进行 FTO（Freedom-to-Operate）检索，确保主要机构设计无侵权风险，再进行大批量生产，避免美国市场 ITC 337 调查风险。</div>
+    </div>
+
+    <div class="decision-card">
+      <div class="decision-num">06</div>
+      <div class="decision-title">首年资金预算 $15,000-20,000，单 SKU 验证</div>
+      <div class="decision-body">中端产品启动成本约：工厂 300 件 $1,800-2,700 + 头程 $1,500 + FBA 注册/杂费 $500 + 前 3 月 PPC $8,000-12,000 + Vine $200。合计约 $12,000-17,000。预留 15-20% 风险缓冲金。首年仅推 1 款 SKU 验证市场，确认切割精度和刀片满意度达标后，再拓展颜色/尺寸变体。</div>
+    </div>
+
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<div class="footer" style="max-width:1100px; margin:0 auto; padding:30px 24px 20px;">
+  报告生成时间：2026-04-17 | 数据来源：Sorftime MCP（category_report · category_trend · product_reviews × 7） | 分析方法：LLM Agent 驱动 | 专利风险部分为 LLM 推理，非实际专利检索结果
+</div>
+
+<script>
+// ── 趋势图 ──
+const trendDom = document.getElementById('trendChart');
+const trendChart = echarts.init(trendDom);
+
+const months = [
+  '2024-04','2024-05','2024-06','2024-07','2024-08','2024-09',
+  '2024-10','2024-11','2024-12','2025-01','2025-02','2025-03',
+  '2025-04','2025-05','2025-06','2025-07','2025-08','2025-09',
+  '2025-10','2025-11','2025-12','2026-01','2026-02','2026-03'
+];
+const sales = [
+  34032,36914,34555,53443,42342,50637,
+  57110,63848,54161,53262,58602,65872,
+  64166,65105,61167,89418,83441,74457,
+  84345,81801,74549,74317,77780,87595
+];
+
+trendChart.setOption({
+  tooltip: {
+    trigger: 'axis',
+    formatter: (params) => {
+      const d = params[0];
+      const prev = sales[d.dataIndex - 1];
+      const pct = prev ? ((d.value - prev) / prev * 100).toFixed(1) : '—';
+      return `${d.name}<br/>月销量：<b>${d.value.toLocaleString()}</b><br/>环比：${pct !== '—' ? (parseFloat(pct) >= 0 ? '+' : '') + pct + '%' : '—'}`;
+    }
+  },
+  grid: { left: 60, right: 20, top: 20, bottom: 40 },
+  xAxis: {
+    type: 'category',
+    data: months,
+    axisLabel: { fontSize: 11, color: '#94a3b8', rotate: 30 },
+    axisLine: { lineStyle: { color: '#e2e8f0' } }
+  },
+  yAxis: {
+    type: 'value',
+    axisLabel: { formatter: v => v >= 1000 ? (v/1000).toFixed(0)+'K' : v, fontSize: 11, color: '#94a3b8' },
+    splitLine: { lineStyle: { color: '#f1f5f9' } }
+  },
+  series: [{
+    type: 'bar',
+    data: sales.map((v, i) => ({
+      value: v,
+      itemStyle: {
+        color: v === Math.max(...sales) ? '#ef4444'
+              : v >= 80000 ? '#3b82f6'
+              : v >= 60000 ? '#60a5fa'
+              : '#93c5fd'
+      }
+    })),
+    barMaxWidth: 28,
+    label: {
+      show: false
+    }
+  }, {
+    type: 'line',
+    data: sales,
+    smooth: true,
+    symbol: 'none',
+    lineStyle: { color: '#94a3b8', width: 1.5, type: 'dashed' }
+  }]
+});
+
+window.addEventListener('resize', () => trendChart.resize());
+</script>
+</body>
+</html>
